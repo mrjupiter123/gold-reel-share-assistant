@@ -47,6 +47,13 @@ class FacebookLink implements ValidationRule
         return hash('sha256', $host.$path);
     }
 
+    public static function groupKey(string $url): string
+    {
+        $path = rtrim(parse_url($url, PHP_URL_PATH), '/');
+
+        return hash('sha256', str_starts_with($path, '/groups/') ? strtolower($path) : $path);
+    }
+
     private static function videoId(array $parts): ?string
     {
         parse_str($parts['query'] ?? '', $query);

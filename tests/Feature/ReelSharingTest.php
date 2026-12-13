@@ -56,10 +56,19 @@ class ReelSharingTest extends TestCase
         $active = $this->addGroup('Market');
         $inactive = $this->addGroup('Evening', false);
 
-        $this->get('/')
+        $dashboard = $this->get('/')
             ->assertOk()
-            ->assertSee('Active groups are selected by default.')
-            ->assertSeeHtmlInOrder(['value="'.$active->id.'" class="form-check-input"', 'checked>', 'Market', 'value="'.$inactive->id.'" class="form-check-input"']);
+            ->assertSee('Active groups are selected by default.');
+        $this->assertMatchesRegularExpression('/value="'.$active->id.'" class="form-check-input"\s+checked>/', $dashboard->getContent());
+        $this->assertMatchesRegularExpression('/value="'.$inactive->id.'" class="form-check-input"\s*>/', $dashboard->getContent());
+
+        $this->from('/groups')->post('/groups', [
+            'name' => 'Duplicate market',
+            'url' => 'https://m.facebook.com/groups/market/?ref=share',
+            'is_active' => '1',
+        ])->assertSessionHasErrors('url');
+        $this->assertDatabaseCount('facebook_groups', 2);
+
         $this->get(route('groups.edit', $inactive))->assertOk()->assertSee('Edit group');
         $this->put(route('groups.update', $inactive), [
             'name' => 'Evening Market',
@@ -107,6 +116,38 @@ class ReelSharingTest extends TestCase
         $this->post('/reels', $this->reelData([$group->id]))->assertRedirect();
         $this->expectException(QueryException::class);
         ReelShare::sole()->replicate()->save();
+    }
+
+    public function test_share_next_advances_only_after_a_manual_status_save(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $firstGroup = $this->addGroup('Morning');
+        $secondGroup = $this->addGroup('Evening');
+        $this->post('/reels', $this->reelData([$firstGroup->id, $secondGroup->id]))->assertRedirect();
+        $reel = Reel::sole();
+        [$first, $second] = $reel->shares()->orderBy('id')->get()->all();
+        $checklist = route('reels.show', $reel);
+
+        $this->get($checklist)->assertOk()
+            ->assertViewHas('nextShare', fn (ReelShare $share) => $share->is($first))
+            ->assertSeeHtmlInOrder([
+                'Next group: Morning',
+                'href="'.$firstGroup->url.'" target="_blank" rel="noopener noreferrer"',
+                'data-copy-caption data-share-next="status-'.$first->id.'"',
+                'Share Next',
+            ]);
+        $this->get($checklist)->assertViewHas('nextShare', fn (ReelShare $share) => $share->is($first));
+        $this->assertSame(ShareStatus::ToShare, $first->fresh()->status);
+        $this->assertTrue($first->fresh()->status_updated_at->equalTo($first->status_updated_at));
+
+        $this->patch(route('shares.update', [$reel, $first]), ['status' => 'pending_approval'])->assertStatus(303);
+        $this->get($checklist)->assertViewHas('nextShare', fn (ReelShare $share) => $share->is($second))
+            ->assertSee('Next group: Evening');
+
+        $this->patch(route('shares.update', [$reel, $second]), ['status' => 'skipped'])->assertStatus(303);
+        $this->get($checklist)->assertOk()
+            ->assertSee('No groups marked To Share.')
+            ->assertDontSee('Share Next');
     }
 
     public function test_manual_status_changes_post_links_and_phnom_penh_history(): void

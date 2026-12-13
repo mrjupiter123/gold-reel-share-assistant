@@ -15,9 +15,20 @@
         <textarea id="copy-text" class="form-control mt-3" aria-label="Caption and Reel link" readonly hidden>{{ $reel->caption . "\n\n" . $reel->url }}</textarea>
         <p id="copy-result" class="text-secondary small mb-0" role="status"></p>
     </section>
-    <div class="d-flex justify-content-between align-items-baseline gap-3 flex-wrap">
-        <h2>Sharing checklist</h2>
-        <span class="small text-secondary">{{ $reel->shares->where('status', \App\Enums\ShareStatus::Shared)->count() }} of {{ $reel->shares->count() }} shared</span>
+    <div class="d-flex justify-content-between align-items-center gap-3 flex-wrap mb-3">
+        <div>
+            <h2 class="mb-1">Sharing checklist</h2>
+            <span class="small text-secondary">{{ $reel->shares->where('status', \App\Enums\ShareStatus::Shared)->count() }} of {{ $reel->shares->count() }} shared</span>
+        </div>
+        @if ($nextShare)
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <span id="next-group" class="small text-secondary text-break">Next group: {{ $nextShare->group->name }}</span>
+                <a class="btn btn-gold" href="{{ $nextShare->group->url }}" target="_blank" rel="noopener noreferrer"
+                    data-copy-caption data-share-next="status-{{ $nextShare->id }}" aria-describedby="next-group">Share Next <span aria-hidden="true">↗</span></a>
+            </div>
+        @else
+            <span class="small text-secondary">No groups marked To Share.</span>
+        @endif
     </div>
     <div class="checklist-stack">
         @foreach ($reel->shares as $share)

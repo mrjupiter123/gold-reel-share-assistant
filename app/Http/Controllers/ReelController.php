@@ -79,7 +79,12 @@ class ReelController extends Controller
 
     public function show(Reel $reel): View
     {
-        return view('checklist', ['reel' => $reel->load('shares.group')]);
+        $reel->load(['shares' => fn ($query) => $query->with('group')->orderBy('id')]);
+
+        return view('checklist', [
+            'reel' => $reel,
+            'nextShare' => $reel->shares->first(fn (ReelShare $share) => $share->status === ShareStatus::ToShare),
+        ]);
     }
 
     public function updateShare(Request $request, Reel $reel, ReelShare $share): RedirectResponse
